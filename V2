@@ -1,5 +1,5 @@
 --========================================================
--- 💀 OVERKILL HUB V5 — ULTIMATE EDITION 💀
+-- 💀 OVERKILL HUB V5.1 — ULTIMATE EDITION 💀
 -- GUI + ESP + AIM + UTILITY + XRAY + RED SLASH
 --========================================================
 
@@ -54,7 +54,7 @@ _G.OVERKILL_FREECAM = nil
 
 local Config = {
     Name = "OVERKILL HUB",
-    Version = "V5",
+    Version = "V5.1",
 
     Theme = {
         Background = Color3.fromRGB(10, 10, 13),
@@ -129,10 +129,12 @@ local FeatureSettings = {
 }
 
 --========================================================
--- 04. VARIABLES
+-- 04. VARIABLES (FORWARD DECLARED)
 --========================================================
 
 local GUI, Main, Header, Sidebar, Content, MainStroke, FloatingS, Intro
+local OpenWindow, CloseWindow, ToggleMinimize   -- ← FIX: forward declare
+
 local CurrentTab = "HOME"
 local WindowState = "INTRO"
 local IsMinimized = false
@@ -547,7 +549,7 @@ local function LoadHomeTab()
 end
 
 --========================================================
--- 13. MAIN TAB — AIMBOT + AIMLOCK
+-- 13. MAIN TAB
 --========================================================
 
 local function LoadMainTab()
@@ -988,7 +990,7 @@ end
 -- 21. CLOSE / OPEN / MINIMIZE
 --========================================================
 
-local function CloseWindow()
+CloseWindow = function()
     if WindowState ~= "OPEN" and WindowState ~= "MINIMIZED" then return end
     WindowState = "ANIMATING"
     AnimationToken += 1
@@ -1017,7 +1019,7 @@ local function CloseWindow()
     IsMinimized = false
 end
 
-local function OpenWindow()
+OpenWindow = function()
     if WindowState ~= "CLOSED" then return end
     WindowState = "ANIMATING"
     AnimationToken += 1
@@ -1046,7 +1048,7 @@ local function OpenWindow()
     WindowState = IsMinimized and "MINIMIZED" or "OPEN"
 end
 
-local function ToggleMinimize()
+ToggleMinimize = function()
     if WindowState ~= "OPEN" and WindowState ~= "MINIMIZED" then return end
     WindowState = "ANIMATING"
     AnimationToken += 1
