@@ -1,0 +1,1758 @@
+--========================================================
+-- 💀 OVERKILL HUB V5 — ULTIMATE EDITION 💀
+-- GUI + ESP + AIM + UTILITY + XRAY + RED SLASH
+--========================================================
+
+--========================================================
+-- 00. SELF-DEFENSE
+--========================================================
+
+local function Safe(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then warn("[OVERKILL] " .. tostring(err)) end
+    return ok
+end
+
+--========================================================
+-- 01. SERVICES
+--========================================================
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local GuiService = game:GetService("GuiService")
+local StarterGui = game:GetService("StarterGui")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+local Camera = workspace.CurrentCamera
+
+--========================================================
+-- 02. CLEANUP
+--========================================================
+
+local GUI_NAME = "OVERKILL_HUB_V5"
+
+Safe(function()
+    local old = PlayerGui:FindFirstChild(GUI_NAME)
+    if old then old:Destroy() end
+end)
+
+_G.OVERKILL_OPEN = nil
+_G.OVERKILL_CLOSE = nil
+_G.OVERKILL_COMBAT = nil
+_G.OVERKILL_UTIL = nil
+_G.OVERKILL_XRAY = nil
+_G.OVERKILL_ZOOM = nil
+_G.OVERKILL_FREECAM = nil
+
+--========================================================
+-- 03. CONFIG
+--========================================================
+
+local Config = {
+    Name = "OVERKILL HUB",
+    Version = "V5",
+
+    Theme = {
+        Background = Color3.fromRGB(10, 10, 13),
+        Panel = Color3.fromRGB(17, 17, 21),
+        Panel2 = Color3.fromRGB(25, 25, 30),
+        Red = Color3.fromRGB(255, 35, 50),
+        DarkRed = Color3.fromRGB(125, 10, 20),
+        White = Color3.fromRGB(240, 240, 240),
+        Gray = Color3.fromRGB(130, 130, 140),
+        Green = Color3.fromRGB(0, 255, 100),
+    },
+
+    MainSize = UDim2.fromOffset(520, 340),
+    MiniSize = UDim2.fromOffset(520, 48),
+
+    OpenDuration = 0.4,
+    CloseDuration = 0.35,
+    MinimizeDuration = 0.25,
+}
+
+local Theme = Config.Theme
+
+--========================================================
+-- 03.5. FEATURE SETTINGS
+--========================================================
+
+local FeatureSettings = {
+    ESP = {
+        Enabled = false,
+        Boxes = true, Names = true, Health = true,
+        Distance = true, Tracers = true,
+        TeamCheck = true, MaxDistance = 500,
+    },
+    Aimbot = {
+        Enabled = false,
+        Keybind = Enum.KeyCode.E,
+        Smoothness = 0.25, FOV = 150,
+        TeamCheck = true, MaxDistance = 500,
+        TargetPart = "Head",
+    },
+    AimLock = {
+        Enabled = false,
+        Keybind = Enum.KeyCode.Q,
+        TeamCheck = true, MaxDistance = 500,
+        TargetPart = "Head", UseCamera = true,
+    },
+    PlayerMods = {
+        SpeedEnabled = false, SpeedValue = 32,
+        JumpEnabled = false, JumpValue = 100,
+    },
+    XRay = {
+        Enabled = false,
+        Players = true, NPCs = true,
+        Highlight = true,
+        Color = Color3.fromRGB(255, 35, 50),
+        FillTransparency = 0.7,
+        MaxDistance = 1000,
+        TeamCheck = true,
+    },
+    FullBright = { Enabled = false },
+    NoClip = { Enabled = false, Keybind = Enum.KeyCode.N },
+    Fly = { Enabled = false, Speed = 50, Keybind = Enum.KeyCode.F },
+    ZoomUnlock = {
+        Enabled = false, Keybind = Enum.KeyCode.Z,
+        MaxZoom = 99999, MinZoom = 0.5,
+        AutoApply = true, ForceCustom = true,
+    },
+    FreeCamera = {
+        Enabled = false, Keybind = Enum.KeyCode.C,
+        AutoUnlock = true, LockCameraSubject = true,
+    },
+}
+
+--========================================================
+-- 04. VARIABLES
+--========================================================
+
+local GUI, Main, Header, Sidebar, Content, MainStroke, FloatingS, Intro
+local CurrentTab = "HOME"
+local WindowState = "INTRO"
+local IsMinimized = false
+local AnimationToken = 0
+local Pages, TabButtons = {}, {}
+local SavedTransparency = {}
+local ESPObjects = {}
+local HighlightObjects = {}
+local FOVCircle = nil
+local Aiming, AimLocking = false, false
+local HasDrawing = false
+
+--========================================================
+-- 05. HELPERS
+--========================================================
+
+local function New(className, properties, parent)
+    local object = Instance.new(className)
+    for property, value in pairs(properties or {}) do
+        object[property] = value
+    end
+    object.Parent = parent
+    return object
+end
+
+local function Round(object, radius)
+    return New("UICorner", { CornerRadius = UDim.new(0, radius or 6) }, object)
+end
+
+local function Stroke(object, color, thickness, transparency)
+    return New("UIStroke", {
+        Color = color or Theme.Red,
+        Thickness = thickness or 1,
+        Transparency = transparency or 0,
+    }, object)
+end
+
+local function Tween(object, duration, properties, style, direction)
+    local tween = TweenService:Create(
+        object,
+        TweenInfo.new(duration, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out),
+        properties
+    )
+    tween:Play()
+    return tween
+end
+
+local function CreateLabel(parent, text, height, textSize, color)
+    return New("TextLabel", {
+        Size = UDim2.new(1, -20, 0, height or 25),
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = color or Theme.White,
+        TextSize = textSize or 12,
+        Font = Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Center,
+        TextWrapped = true,
+    }, parent)
+end
+
+local function CreateButton(parent, text, height)
+    local button = New("TextButton", {
+        Size = UDim2.new(1, -20, 0, height or 34),
+        BackgroundColor3 = Theme.Panel2,
+        BorderSizePixel = 0,
+        Text = text,
+        TextColor3 = Theme.White,
+        TextSize = 12,
+        Font = Enum.Font.GothamMedium,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        AutoButtonColor = false,
+    }, parent)
+    Round(button, 5)
+    New("UIPadding", {
+        PaddingLeft = UDim.new(0, 12),
+        PaddingRight = UDim.new(0, 8),
+    }, button)
+    button.MouseEnter:Connect(function() Tween(button, 0.12, { BackgroundColor3 = Theme.DarkRed }) end)
+    button.MouseLeave:Connect(function() Tween(button, 0.12, { BackgroundColor3 = Theme.Panel2 }) end)
+    return button
+end
+
+local function CreateSection(parent, title)
+    local section = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 32),
+        BackgroundColor3 = Theme.Panel2,
+        BorderSizePixel = 0,
+    }, parent)
+    Round(section, 5)
+    New("Frame", {
+        Size = UDim2.fromOffset(3, 17),
+        Position = UDim2.fromOffset(9, 7),
+        BackgroundColor3 = Theme.Red,
+        BorderSizePixel = 0,
+    }, section)
+    New("TextLabel", {
+        Size = UDim2.new(1, -25, 1, 0),
+        Position = UDim2.fromOffset(20, 0),
+        BackgroundTransparency = 1,
+        Text = title,
+        TextColor3 = Theme.White,
+        TextSize = 12,
+        Font = Enum.Font.GothamBold,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, section)
+    return section
+end
+
+local function CreateToggle(parent, label, default, callback)
+    local holder = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 30),
+        BackgroundColor3 = Theme.Panel2,
+        BorderSizePixel = 0,
+    }, parent)
+    Round(holder, 5)
+
+    New("TextLabel", {
+        Size = UDim2.new(1, -70, 1, 0),
+        Position = UDim2.fromOffset(12, 0),
+        BackgroundTransparency = 1,
+        Text = label,
+        TextColor3 = Theme.White,
+        TextSize = 11,
+        Font = Enum.Font.GothamMedium,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, holder)
+
+    local state = default or false
+
+    local switch = New("TextButton", {
+        Size = UDim2.fromOffset(36, 19),
+        Position = UDim2.new(1, -48, 0.5, -9.5),
+        BackgroundColor3 = state and Theme.Red or Theme.Gray,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+    }, holder)
+    Round(switch, 9.5)
+
+    local knob = New("Frame", {
+        Size = UDim2.fromOffset(15, 15),
+        Position = UDim2.fromOffset(state and 19 or 2, 2),
+        BackgroundColor3 = Theme.White,
+        BorderSizePixel = 0,
+    }, switch)
+    Round(knob, 7.5)
+
+    switch.MouseButton1Click:Connect(function()
+        state = not state
+        Tween(switch, 0.15, { BackgroundColor3 = state and Theme.Red or Theme.Gray })
+        Tween(knob, 0.15, { Position = UDim2.fromOffset(state and 19 or 2, 2) })
+        if callback then Safe(callback, state) end
+    end)
+
+    return holder
+end
+
+local function CreateSlider(parent, label, min, max, default, callback)
+    local holder = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 32),
+        BackgroundColor3 = Theme.Panel2,
+        BorderSizePixel = 0,
+    }, parent)
+    Round(holder, 5)
+
+    local value = default or min
+    local step = (max - min) / 10
+
+    local textLabel = New("TextLabel", {
+        Size = UDim2.new(1, -90, 1, 0),
+        Position = UDim2.fromOffset(12, 0),
+        BackgroundTransparency = 1,
+        Text = label .. ": " .. value,
+        TextColor3 = Theme.White,
+        TextSize = 11,
+        Font = Enum.Font.GothamMedium,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, holder)
+
+    local function makeBtn(text, xPos, delta)
+        local btn = New("TextButton", {
+            Size = UDim2.fromOffset(28, 22),
+            Position = UDim2.new(1, xPos, 0.5, -11),
+            BackgroundColor3 = Theme.DarkRed,
+            BorderSizePixel = 0,
+            Text = text,
+            TextColor3 = Theme.White,
+            TextSize = 14,
+            Font = Enum.Font.GothamBold,
+            AutoButtonColor = false,
+        }, holder)
+        Round(btn, 4)
+        btn.MouseButton1Click:Connect(function()
+            value = math.clamp(value + delta, min, max)
+            textLabel.Text = label .. ": " .. value
+            if callback then Safe(callback, value) end
+        end)
+    end
+
+    makeBtn("-", -62, -step)
+    makeBtn("+", -30, step)
+
+    return holder
+end
+
+--========================================================
+-- 06. GUI ROOT
+--========================================================
+
+GUI = New("ScreenGui", {
+    Name = GUI_NAME,
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, PlayerGui)
+
+--========================================================
+-- 07. MAIN WINDOW — MỞ TỪ GIỮA
+--========================================================
+
+Main = New("Frame", {
+    Name = "Main",
+    Size = Config.MainSize,
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    BackgroundColor3 = Theme.Background,
+    BorderSizePixel = 0,
+    Visible = false,
+    ClipsDescendants = true,
+}, GUI)
+
+Round(Main, 8)
+MainStroke = Stroke(Main, Theme.Red, 1.2, 0)
+
+--========================================================
+-- 08. HEADER
+--========================================================
+
+Header = New("Frame", {
+    Name = "Header",
+    Size = UDim2.new(1, 0, 0, 45),
+    BackgroundColor3 = Theme.Panel,
+    BorderSizePixel = 0,
+}, Main)
+
+New("TextLabel", {
+    Size = UDim2.new(0, 170, 1, 0),
+    Position = UDim2.fromOffset(15, 0),
+    BackgroundTransparency = 1,
+    Text = "OVERKILL HUB",
+    TextColor3 = Theme.Red,
+    TextSize = 15,
+    Font = Enum.Font.GothamBlack,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, Header)
+
+New("TextLabel", {
+    Size = UDim2.fromOffset(45, 20),
+    Position = UDim2.fromOffset(150, 12),
+    BackgroundTransparency = 1,
+    Text = Config.Version,
+    TextColor3 = Theme.Gray,
+    TextSize = 10,
+    Font = Enum.Font.Gotham,
+}, Header)
+
+local MinimizeButton = New("TextButton", {
+    Size = UDim2.fromOffset(28, 27),
+    Position = UDim2.new(1, -67, 0.5, -13),
+    BackgroundColor3 = Theme.Panel2,
+    BorderSizePixel = 0,
+    Text = "_",
+    TextColor3 = Theme.White,
+    TextSize = 16,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+}, Header)
+Round(MinimizeButton, 4)
+
+local CloseButton = New("TextButton", {
+    Size = UDim2.fromOffset(28, 27),
+    Position = UDim2.new(1, -34, 0.5, -13),
+    BackgroundColor3 = Theme.Panel2,
+    BorderSizePixel = 0,
+    Text = "X",
+    TextColor3 = Theme.Red,
+    TextSize = 12,
+    Font = Enum.Font.GothamBold,
+    AutoButtonColor = false,
+}, Header)
+Round(CloseButton, 4)
+
+--========================================================
+-- 09. SIDEBAR
+--========================================================
+
+Sidebar = New("Frame", {
+    Name = "Sidebar",
+    Size = UDim2.new(0, 135, 1, -45),
+    Position = UDim2.fromOffset(0, 45),
+    BackgroundColor3 = Theme.Panel,
+    BorderSizePixel = 0,
+}, Main)
+
+New("UIListLayout", {
+    Padding = UDim.new(0, 8),
+    SortOrder = Enum.SortOrder.LayoutOrder,
+}, Sidebar)
+
+New("UIPadding", {
+    PaddingTop = UDim.new(0, 12),
+    PaddingLeft = UDim.new(0, 8),
+    PaddingRight = UDim.new(0, 8),
+}, Sidebar)
+
+--========================================================
+-- 10. CONTENT
+--========================================================
+
+Content = New("Frame", {
+    Name = "Content",
+    Size = UDim2.new(1, -145, 1, -55),
+    Position = UDim2.fromOffset(140, 50),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+}, Main)
+
+--========================================================
+-- 11. PAGE SYSTEM
+--========================================================
+
+local TabNames = { "HOME", "MAIN", "PLAYER", "VISUAL", "SETTINGS" }
+
+local function CreatePage(tabName)
+    local page = New("ScrollingFrame", {
+        Name = tabName .. "Page",
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Theme.Red,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        Visible = false,
+    }, Content)
+    New("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+    }, page)
+    New("UIPadding", {
+        PaddingTop = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 5),
+        PaddingRight = UDim.new(0, 5),
+        PaddingBottom = UDim.new(0, 10),
+    }, page)
+    Pages[tabName] = page
+    return page
+end
+
+local function SelectTab(tabName)
+    if not Pages[tabName] then return end
+    CurrentTab = tabName
+    for name, page in pairs(Pages) do
+        page.Visible = (name == tabName)
+    end
+    for name, button in pairs(TabButtons) do
+        local selected = name == tabName
+        Tween(button, 0.15, {
+            BackgroundColor3 = selected and Theme.DarkRed or Theme.Panel2,
+            TextColor3 = selected and Theme.Red or Theme.Gray,
+        })
+    end
+end
+
+for index, tabName in ipairs(TabNames) do
+    local button = New("TextButton", {
+        Name = tabName,
+        Size = UDim2.new(1, 0, 0, 34),
+        LayoutOrder = index,
+        BackgroundColor3 = Theme.Panel2,
+        BorderSizePixel = 0,
+        Text = tabName,
+        TextColor3 = Theme.Gray,
+        TextSize = 11,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+    }, Sidebar)
+    Round(button, 5)
+    TabButtons[tabName] = button
+    CreatePage(tabName)
+    button.MouseButton1Click:Connect(function() SelectTab(tabName) end)
+end
+
+--========================================================
+-- 12. HOME TAB
+--========================================================
+
+local function LoadHomeTab()
+    local page = Pages.HOME
+    CreateSection(page, "WELCOME")
+    CreateLabel(page, "OVERKILL HUB " .. Config.Version, 30, 16, Theme.Red).Font = Enum.Font.GothamBold
+    CreateLabel(page, "A modular interface framework.", 25, 12, Theme.Gray)
+    CreateSection(page, "PHÍM TẮT")
+    CreateLabel(page, "E = Aimbot", 24, 12, Theme.Gray)
+    CreateLabel(page, "Q = AimLock", 24, 12, Theme.Gray)
+    CreateLabel(page, "N = No Clip", 24, 12, Theme.Gray)
+    CreateLabel(page, "F = Fly", 24, 12, Theme.Gray)
+    CreateLabel(page, "Z = Zoom Unlock", 24, 12, Theme.Gray)
+    CreateLabel(page, "C = Free Camera", 24, 12, Theme.Gray)
+end
+
+--========================================================
+-- 13. MAIN TAB — AIMBOT + AIMLOCK
+--========================================================
+
+local function LoadMainTab()
+    local page = Pages.MAIN
+
+    CreateSection(page, "AIMBOT")
+    CreateToggle(page, "Aimbot Enabled", FeatureSettings.Aimbot.Enabled, function(v)
+        FeatureSettings.Aimbot.Enabled = v
+    end)
+    CreateToggle(page, "Team Check", FeatureSettings.Aimbot.TeamCheck, function(v)
+        FeatureSettings.Aimbot.TeamCheck = v
+    end)
+    CreateSlider(page, "FOV", 30, 500, FeatureSettings.Aimbot.FOV, function(v)
+        FeatureSettings.Aimbot.FOV = v
+    end)
+    CreateSlider(page, "Smooth", 0.05, 1, FeatureSettings.Aimbot.Smoothness, function(v)
+        FeatureSettings.Aimbot.Smoothness = v
+    end)
+
+    CreateSection(page, "AIMLOCK")
+    CreateToggle(page, "AimLock Enabled", FeatureSettings.AimLock.Enabled, function(v)
+        FeatureSettings.AimLock.Enabled = v
+    end)
+    CreateToggle(page, "Team Check", FeatureSettings.AimLock.TeamCheck, function(v)
+        FeatureSettings.AimLock.TeamCheck = v
+    end)
+    CreateToggle(page, "Khóa Camera", FeatureSettings.AimLock.UseCamera, function(v)
+        FeatureSettings.AimLock.UseCamera = v
+    end)
+end
+
+--========================================================
+-- 14. PLAYER TAB
+--========================================================
+
+local function LoadPlayerTab()
+    local page = Pages.PLAYER
+
+    CreateSection(page, "PLAYER MODS")
+    CreateToggle(page, "Speed Hack", FeatureSettings.PlayerMods.SpeedEnabled, function(v)
+        FeatureSettings.PlayerMods.SpeedEnabled = v
+    end)
+    CreateSlider(page, "Speed", 16, 200, FeatureSettings.PlayerMods.SpeedValue, function(v)
+        FeatureSettings.PlayerMods.SpeedValue = v
+    end)
+    CreateToggle(page, "Jump Hack", FeatureSettings.PlayerMods.JumpEnabled, function(v)
+        FeatureSettings.PlayerMods.JumpEnabled = v
+    end)
+    CreateSlider(page, "Jump", 50, 300, FeatureSettings.PlayerMods.JumpValue, function(v)
+        FeatureSettings.PlayerMods.JumpValue = v
+    end)
+
+    CreateSection(page, "UTILITY")
+    CreateToggle(page, "Full Bright", FeatureSettings.FullBright.Enabled, function(v)
+        FeatureSettings.FullBright.Enabled = v
+    end)
+    CreateToggle(page, "No Clip (N)", FeatureSettings.NoClip.Enabled, function(v)
+        FeatureSettings.NoClip.Enabled = v
+    end)
+    CreateToggle(page, "Fly (F)", FeatureSettings.Fly.Enabled, function(v)
+        FeatureSettings.Fly.Enabled = v
+        if v then StartFly() end
+    end)
+    CreateSlider(page, "Fly Speed", 10, 200, FeatureSettings.Fly.Speed, function(v)
+        FeatureSettings.Fly.Speed = v
+    end)
+end
+
+--========================================================
+-- 15. VISUAL TAB
+--========================================================
+
+local function LoadVisualTab()
+    local page = Pages.VISUAL
+
+    CreateSection(page, "ESP")
+    CreateToggle(page, "ESP Enabled", FeatureSettings.ESP.Enabled, function(v)
+        FeatureSettings.ESP.Enabled = v
+    end)
+    CreateToggle(page, "Boxes", FeatureSettings.ESP.Boxes, function(v)
+        FeatureSettings.ESP.Boxes = v
+    end)
+    CreateToggle(page, "Names", FeatureSettings.ESP.Names, function(v)
+        FeatureSettings.ESP.Names = v
+    end)
+    CreateToggle(page, "Health", FeatureSettings.ESP.Health, function(v)
+        FeatureSettings.ESP.Health = v
+    end)
+    CreateToggle(page, "Distance", FeatureSettings.ESP.Distance, function(v)
+        FeatureSettings.ESP.Distance = v
+    end)
+    CreateToggle(page, "Tracers", FeatureSettings.ESP.Tracers, function(v)
+        FeatureSettings.ESP.Tracers = v
+    end)
+    CreateToggle(page, "Team Check", FeatureSettings.ESP.TeamCheck, function(v)
+        FeatureSettings.ESP.TeamCheck = v
+    end)
+
+    CreateSection(page, "X-RAY")
+    CreateToggle(page, "X-Ray Enabled", FeatureSettings.XRay.Enabled, function(v)
+        FeatureSettings.XRay.Enabled = v
+    end)
+    CreateToggle(page, "Players", FeatureSettings.XRay.Players, function(v)
+        FeatureSettings.XRay.Players = v
+    end)
+    CreateToggle(page, "NPCs", FeatureSettings.XRay.NPCs, function(v)
+        FeatureSettings.XRay.NPCs = v
+    end)
+    CreateToggle(page, "Highlight", FeatureSettings.XRay.Highlight, function(v)
+        FeatureSettings.XRay.Highlight = v
+    end)
+    CreateToggle(page, "Team Check", FeatureSettings.XRay.TeamCheck, function(v)
+        FeatureSettings.XRay.TeamCheck = v
+    end)
+end
+
+--========================================================
+-- 16. SETTINGS TAB
+--========================================================
+
+local function LoadSettingsTab()
+    local page = Pages.SETTINGS
+    CreateSection(page, "HUB SETTINGS")
+
+    local animationButton = CreateButton(page, "Animation Speed: Normal")
+    animationButton.MouseButton1Click:Connect(function()
+        if Config.OpenDuration == 0.4 then
+            Config.OpenDuration = 0.2
+            Config.CloseDuration = 0.2
+            animationButton.Text = "Animation Speed: Fast"
+        else
+            Config.OpenDuration = 0.4
+            Config.CloseDuration = 0.35
+            animationButton.Text = "Animation Speed: Normal"
+        end
+    end)
+
+    CreateSection(page, "CAMERA ZOOM")
+    CreateToggle(page, "Phá Giới Hạn Zoom (Z)", FeatureSettings.ZoomUnlock.Enabled, function(v)
+        FeatureSettings.ZoomUnlock.Enabled = v
+    end)
+    CreateSlider(page, "Max Zoom", 100, 100000, FeatureSettings.ZoomUnlock.MaxZoom, function(v)
+        FeatureSettings.ZoomUnlock.MaxZoom = v
+    end)
+
+    CreateSection(page, "FREE CAMERA")
+    CreateToggle(page, "Giải Phóng Camera (C)", FeatureSettings.FreeCamera.Enabled, function(v)
+        FeatureSettings.FreeCamera.Enabled = v
+    end)
+    CreateToggle(page, "Tự Động Giải Phóng", FeatureSettings.FreeCamera.AutoUnlock, function(v)
+        FeatureSettings.FreeCamera.AutoUnlock = v
+    end)
+end
+
+LoadHomeTab()
+LoadMainTab()
+LoadPlayerTab()
+LoadVisualTab()
+LoadSettingsTab()
+SelectTab("HOME")
+
+--========================================================
+-- 17. HEADER DRAG
+--========================================================
+
+do
+    local dragging = false
+    local dragStart, startPosition, activeInput
+
+    Header.InputBegan:Connect(function(input)
+        if WindowState ~= "OPEN" and WindowState ~= "MINIMIZED" then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            activeInput = input
+            dragStart = input.Position
+            startPosition = Main.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        local valid = input.UserInputType == Enum.UserInputType.MouseMovement or input == activeInput
+        if not valid then return end
+        local delta = input.Position - dragStart
+        Main.Position = UDim2.new(
+            startPosition.X.Scale, startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+        )
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+            activeInput = nil
+        end
+    end)
+end
+
+--========================================================
+-- 18. FLOATING BUTTON
+--========================================================
+
+FloatingS = New("TextButton", {
+    Name = "FloatingS",
+    Size = UDim2.fromOffset(48, 48),
+    Position = UDim2.new(0, 25, 0.5, -24),
+    BackgroundColor3 = Theme.Background,
+    BorderSizePixel = 0,
+    Text = "S",
+    TextColor3 = Theme.Red,
+    TextSize = 22,
+    Font = Enum.Font.GothamBlack,
+    AutoButtonColor = false,
+    Visible = false,
+    ZIndex = 50,
+}, GUI)
+
+Round(FloatingS, 24)
+Stroke(FloatingS, Theme.Red, 1.5)
+
+Safe(function()
+    local dragging = false
+    local moved = false
+    local startPosition, startInput, startButtonPosition
+
+    FloatingS.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        dragging = true
+        moved = false
+        startInput = input
+        startPosition = input.Position
+        startButtonPosition = FloatingS.Position
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        local valid = input.UserInputType == Enum.UserInputType.MouseMovement or input == startInput
+        if not valid then return end
+        local delta = input.Position - startPosition
+        if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then moved = true end
+        if moved then
+            FloatingS.Position = UDim2.new(
+                startButtonPosition.X.Scale, startButtonPosition.X.Offset + delta.X,
+                startButtonPosition.Y.Scale, startButtonPosition.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if not dragging then return end
+        local released = input.UserInputType == Enum.UserInputType.MouseButton1 or input == startInput
+        if not released then return end
+        dragging = false
+        if not moved then
+            if WindowState == "CLOSED" then
+                task.defer(function() if WindowState == "CLOSED" then OpenWindow() end end)
+            elseif WindowState == "OPEN" or WindowState == "MINIMIZED" then
+                task.defer(function() if WindowState == "OPEN" or WindowState == "MINIMIZED" then CloseWindow() end end)
+            end
+        end
+        startInput = nil
+    end)
+end)
+
+--========================================================
+-- 19. TRANSPARENCY SAVE / RESTORE
+--========================================================
+
+local function SaveTransparency()
+    table.clear(SavedTransparency)
+    for _, object in ipairs(Main:GetDescendants()) do
+        local data = {}
+        if object:IsA("GuiObject") then
+            data.BackgroundTransparency = object.BackgroundTransparency
+        end
+        if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+            data.TextTransparency = object.TextTransparency
+        end
+        if object:IsA("ImageLabel") or object:IsA("ImageButton") then
+            data.ImageTransparency = object.ImageTransparency
+        end
+        if object:IsA("UIStroke") then
+            data.Transparency = object.Transparency
+        end
+        if next(data) then
+            SavedTransparency[object] = data
+        end
+    end
+end
+
+local function RestoreTransparency()
+    for object, properties in pairs(SavedTransparency) do
+        if object and object.Parent then
+            for property, value in pairs(properties) do
+                object[property] = value
+            end
+        end
+    end
+end
+
+SaveTransparency()
+
+--========================================================
+-- 20. HACKER RED SLASH
+--========================================================
+
+local function HackerRedSlash()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local viewport = camera.ViewportSize
+    local width = viewport.X
+    local height = viewport.Y
+
+    local slashCount = math.random(3, 5)
+
+    for i = 1, slashCount do
+        local edge = math.random(1, 4)
+        local startPoint, endPoint
+
+        if edge == 1 then
+            startPoint = Vector2.new(-30, math.random(0, height))
+            endPoint = Vector2.new(width + 30, math.random(0, height))
+        elseif edge == 2 then
+            startPoint = Vector2.new(width + 30, math.random(0, height))
+            endPoint = Vector2.new(-30, math.random(0, height))
+        elseif edge == 3 then
+            startPoint = Vector2.new(math.random(0, width), -30)
+            endPoint = Vector2.new(math.random(0, width), height + 30)
+        else
+            startPoint = Vector2.new(math.random(0, width), height + 30)
+            endPoint = Vector2.new(math.random(0, width), -30)
+        end
+
+        local diff = endPoint - startPoint
+        local length = diff.Magnitude
+        local angle = math.deg(math.atan2(diff.Y, diff.X))
+
+        local core = New("Frame", {
+            Size = UDim2.fromOffset(length, 2),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(startPoint.X, startPoint.Y),
+            Rotation = angle,
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            BorderSizePixel = 0,
+            ZIndex = 300,
+        }, GUI)
+
+        local glow = New("Frame", {
+            Size = UDim2.fromOffset(length, 8),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(startPoint.X, startPoint.Y),
+            Rotation = angle,
+            BackgroundColor3 = Theme.Red,
+            BackgroundTransparency = 0.4,
+            BorderSizePixel = 0,
+            ZIndex = 299,
+        }, GUI)
+
+        local rgb1 = New("Frame", {
+            Size = UDim2.fromOffset(length, 4),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(startPoint.X - 3, startPoint.Y + 2),
+            Rotation = angle,
+            BackgroundColor3 = Color3.fromRGB(0, 255, 255),
+            BackgroundTransparency = 0.7,
+            BorderSizePixel = 0,
+            ZIndex = 298,
+        }, GUI)
+
+        local rgb2 = New("Frame", {
+            Size = UDim2.fromOffset(length, 4),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromOffset(startPoint.X + 3, startPoint.Y - 2),
+            Rotation = angle,
+            BackgroundColor3 = Color3.fromRGB(255, 0, 255),
+            BackgroundTransparency = 0.7,
+            BorderSizePixel = 0,
+            ZIndex = 298,
+        }, GUI)
+
+        local duration = 0.08
+        local finalPos = UDim2.fromOffset(endPoint.X, endPoint.Y)
+
+        Tween(core, duration, { Position = finalPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        Tween(glow, duration, { Position = finalPos }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        Tween(rgb1, duration, { Position = UDim2.fromOffset(endPoint.X - 3, endPoint.Y + 2) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        Tween(rgb2, duration, { Position = UDim2.fromOffset(endPoint.X + 3, endPoint.Y - 2) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+
+        task.delay(duration + 0.02, function()
+            pcall(function()
+                core:Destroy()
+                glow:Destroy()
+                rgb1:Destroy()
+                rgb2:Destroy()
+            end)
+        end)
+    end
+
+    local glitchText = New("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Text = "ACCESSING...",
+        TextColor3 = Theme.Red,
+        TextSize = 28,
+        Font = Enum.Font.Code,
+        TextTransparency = 0.8,
+        ZIndex = 305,
+    }, GUI)
+
+    Tween(glitchText, 0.05, { TextTransparency = 0.3 })
+    task.wait(0.1)
+    glitchText.Text = "OVERRIDE"
+    Tween(glitchText, 0.08, { TextTransparency = 0.5 })
+    task.wait(0.1)
+    Tween(glitchText, 0.08, { TextTransparency = 1 })
+    task.delay(0.2, function()
+        pcall(function() glitchText:Destroy() end)
+    end)
+
+    local flash = New("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundColor3 = Theme.Red,
+        BackgroundTransparency = 0.85,
+        BorderSizePixel = 0,
+        ZIndex = 290,
+    }, GUI)
+
+    Tween(flash, 0.05, { BackgroundTransparency = 1 })
+    task.delay(0.1, function()
+        pcall(function() flash:Destroy() end)
+    end)
+end
+
+--========================================================
+-- 21. CLOSE / OPEN / MINIMIZE
+--========================================================
+
+local function CloseWindow()
+    if WindowState ~= "OPEN" and WindowState ~= "MINIMIZED" then return end
+    WindowState = "ANIMATING"
+    AnimationToken += 1
+    local myToken = AnimationToken
+    local duration = Config.CloseDuration
+
+    for object, properties in pairs(SavedTransparency) do
+        if object and object.Parent then
+            local target = {}
+            for property in pairs(properties) do target[property] = 1 end
+            local tween = TweenService:Create(object, TweenInfo.new(duration, Enum.EasingStyle.Quad), target)
+            tween:Play()
+        end
+    end
+
+    local sizeTween = Tween(Main, duration, { Size = UDim2.fromOffset(20, 20) }, Enum.EasingStyle.Quad)
+    sizeTween.Completed:Wait()
+
+    if myToken ~= AnimationToken then return end
+
+    Main.Visible = false
+    Main.Size = Config.MainSize
+    RestoreTransparency()
+    FloatingS.Visible = true
+    WindowState = "CLOSED"
+    IsMinimized = false
+end
+
+local function OpenWindow()
+    if WindowState ~= "CLOSED" then return end
+    WindowState = "ANIMATING"
+    AnimationToken += 1
+    local myToken = AnimationToken
+
+    Main.Visible = false
+    Main.Size = UDim2.fromOffset(20, 20)
+    Main.Position = UDim2.new(0.5, 0, 0.5, 0)
+
+    RestoreTransparency()
+    HackerRedSlash()
+    if myToken ~= AnimationToken then return end
+
+    Main.Visible = true
+    Main.Size = UDim2.fromOffset(20, 20)
+    MainStroke.Transparency = 0
+
+    local tween = Tween(Main, Config.OpenDuration, {
+        Size = IsMinimized and Config.MiniSize or Config.MainSize
+    }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+    tween.Completed:Wait()
+    if myToken ~= AnimationToken then return end
+
+    FloatingS.Visible = true
+    WindowState = IsMinimized and "MINIMIZED" or "OPEN"
+end
+
+local function ToggleMinimize()
+    if WindowState ~= "OPEN" and WindowState ~= "MINIMIZED" then return end
+    WindowState = "ANIMATING"
+    AnimationToken += 1
+    local myToken = AnimationToken
+    IsMinimized = not IsMinimized
+    local targetSize = IsMinimized and Config.MiniSize or Config.MainSize
+    local tween = Tween(Main, Config.MinimizeDuration, { Size = targetSize })
+    tween.Completed:Wait()
+    if myToken ~= AnimationToken then return end
+    WindowState = IsMinimized and "MINIMIZED" or "OPEN"
+end
+
+CloseButton.MouseButton1Click:Connect(function() Safe(CloseWindow) end)
+MinimizeButton.MouseButton1Click:Connect(function() Safe(ToggleMinimize) end)
+
+--========================================================
+-- 22. INTRO
+--========================================================
+
+Intro = New("Frame", {
+    Name = "Intro",
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = Color3.new(0, 0, 0),
+    BorderSizePixel = 0,
+    ZIndex = 200,
+}, GUI)
+
+local IntroTitle = New("TextLabel", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = "OVERKILL",
+    TextColor3 = Theme.Red,
+    TextSize = 36,
+    Font = Enum.Font.GothamBlack,
+    TextTransparency = 1,
+    ZIndex = 202,
+}, Intro)
+
+local IntroSubtitle = New("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 25),
+    Position = UDim2.new(0, 0, 0.5, 45),
+    BackgroundTransparency = 1,
+    Text = "INITIALIZING SYSTEM...",
+    TextColor3 = Theme.Gray,
+    TextSize = 11,
+    Font = Enum.Font.Code,
+    ZIndex = 202,
+}, Intro)
+
+local function PlayIntro()
+    FloatingS.Visible = false
+    Main.Visible = false
+
+    IntroTitle.Text = "OVERKILL"
+    Tween(IntroTitle, 0.2, { TextTransparency = 0 })
+    task.wait(0.5)
+
+    IntroTitle.Text = "SYSTEM"
+    task.wait(0.4)
+
+    IntroTitle.Text = "READY"
+    IntroSubtitle.Text = "SYSTEM READY"
+    Tween(Intro, 0.4, { BackgroundTransparency = 1 })
+    Tween(IntroTitle, 0.3, { TextTransparency = 1 })
+    Tween(IntroSubtitle, 0.3, { TextTransparency = 1 })
+    task.wait(0.45)
+
+    Intro:Destroy()
+
+    Main.Visible = true
+    Main.Size = UDim2.fromOffset(20, 20)
+    Main.Position = UDim2.new(0.5, 0, 0.5, 0)
+
+    Tween(Main, 0.45, { Size = Config.MainSize }, Enum.EasingStyle.Back).Completed:Wait()
+
+    FloatingS.Visible = true
+    WindowState = "OPEN"
+    IsMinimized = false
+end
+
+--========================================================
+-- 23. KEYBIND GUI (K)
+--========================================================
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.K then
+        Safe(function()
+            if WindowState == "OPEN" or WindowState == "MINIMIZED" then
+                CloseWindow()
+            elseif WindowState == "CLOSED" then
+                OpenWindow()
+            end
+        end)
+    end
+end)
+
+--========================================================
+-- 24. COMBAT — ESP / AIMBOT / AIMLOCK
+--========================================================
+
+Safe(function()
+    HasDrawing = (type(Drawing) == "table" or type(Drawing) == "userdata")
+end)
+
+local function IsAlive(char)
+    if not char then return false end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    return hum and hum.Health > 0
+end
+
+local function SameTeam(plr, check)
+    if not check then return false end
+    if not Player.Team then return false end
+    return plr.Team == Player.Team
+end
+
+local function GetTargetPart(char, partName)
+    return char:FindFirstChild(partName or "Head")
+        or char:FindFirstChild("Head")
+        or char:FindFirstChild("HumanoidRootPart")
+end
+
+local function IsValidTarget(plr, cfg)
+    if plr == Player then return false end
+    if SameTeam(plr, cfg.TeamCheck) then return false end
+    local char = plr.Character
+    if not char or not IsAlive(char) then return false end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+    local dist = (root.Position - Camera.CFrame.Position).Magnitude
+    if dist > cfg.MaxDistance then return false end
+    return true
+end
+
+local function ClearESP(plr)
+    local objs = ESPObjects[plr]
+    if not objs then return end
+    for _, obj in pairs(objs) do
+        if obj and obj.Destroy then pcall(function() obj:Destroy() end) end
+    end
+    ESPObjects[plr] = nil
+end
+
+local function UpdateESP()
+    if not FeatureSettings.ESP.Enabled or not HasDrawing then
+        for plr, objs in pairs(ESPObjects) do
+            for _, obj in pairs(objs) do
+                if obj and obj.Visible ~= nil then obj.Visible = false end
+            end
+        end
+        return
+    end
+
+    local active = {}
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= Player and not SameTeam(plr, FeatureSettings.ESP.TeamCheck) then
+            local char = plr.Character
+            if char and IsAlive(char) then
+                local root = char:FindFirstChild("HumanoidRootPart")
+                local head = char:FindFirstChild("Head")
+                if root and head then
+                    local dist = (root.Position - Camera.CFrame.Position).Magnitude
+                    if dist <= FeatureSettings.ESP.MaxDistance then
+                        active[plr] = true
+                        if not ESPObjects[plr] then ESPObjects[plr] = {} end
+                        local objs = ESPObjects[plr]
+
+                        local topScreen, topVis = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0))
+                        local botScreen, botVis = Camera:WorldToViewportPoint(root.Position - Vector3.new(0, 3, 0))
+
+                        if topVis and botVis then
+                            local height = math.abs(botScreen.Y - topScreen.Y)
+                            local width = height * 0.55
+
+                            if FeatureSettings.ESP.Boxes then
+                                local box = objs.box or Drawing.new("Square")
+                                box.Thickness = 1.5
+                                box.Color = Theme.Red
+                                box.Filled = false
+                                box.Visible = true
+                                box.Size = Vector2.new(width, height)
+                                box.Position = Vector2.new(topScreen.X - width / 2, topScreen.Y)
+                                objs.box = box
+                            elseif objs.box then objs.box.Visible = false end
+
+                            local screenPos, vis = Camera:WorldToViewportPoint(head.Position)
+
+                            if vis then
+                                if FeatureSettings.ESP.Names then
+                                    local name = objs.name or Drawing.new("Text")
+                                    name.Text = plr.Name
+                                    name.Color = Color3.new(1, 1, 1)
+                                    name.Size = 13
+                                    name.Font = 2
+                                    name.Center = true
+                                    name.Outline = true
+                                    name.Visible = true
+                                    name.Position = Vector2.new(screenPos.X, screenPos.Y - 18)
+                                    objs.name = name
+                                elseif objs.name then objs.name.Visible = false end
+
+                                if FeatureSettings.ESP.Distance then
+                                    local d = objs.dist or Drawing.new("Text")
+                                    d.Text = tostring(math.floor(dist)) .. "m"
+                                    d.Color = Theme.Red
+                                    d.Size = 11
+                                    d.Font = 2
+                                    d.Center = true
+                                    d.Outline = true
+                                    d.Visible = true
+                                    d.Position = Vector2.new(screenPos.X, screenPos.Y + 20)
+                                    objs.dist = d
+                                elseif objs.dist then objs.dist.Visible = false end
+
+                                if FeatureSettings.ESP.Health then
+                                    local hum = char:FindFirstChildOfClass("Humanoid")
+                                    if hum then
+                                        local h = objs.health or Drawing.new("Text")
+                                        h.Text = tostring(math.floor(hum.Health)) .. " HP"
+                                        h.Color = Theme.Green
+                                        h.Size = 10
+                                        h.Font = 2
+                                        h.Center = true
+                                        h.Outline = true
+                                        h.Visible = true
+                                        h.Position = Vector2.new(screenPos.X, screenPos.Y - 32)
+                                        objs.health = h
+                                    end
+                                elseif objs.health then objs.health.Visible = false end
+
+                                if FeatureSettings.ESP.Tracers then
+                                    local tracer = objs.tracer or Drawing.new("Line")
+                                    local vp = Camera.ViewportSize
+                                    tracer.From = Vector2.new(vp.X / 2, vp.Y)
+                                    tracer.To = Vector2.new(screenPos.X, screenPos.Y)
+                                    tracer.Color = Theme.Red
+                                    tracer.Thickness = 1
+                                    tracer.Transparency = 0.5
+                                    tracer.Visible = true
+                                    objs.tracer = tracer
+                                elseif objs.tracer then objs.tracer.Visible = false end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    for plr, _ in pairs(ESPObjects) do
+        if not active[plr] then ClearESP(plr) end
+    end
+end
+
+local function GetClosestTarget(cfg)
+    local vp = Camera.ViewportSize
+    local center = Vector2.new(vp.X / 2, vp.Y / 2)
+    local best, bestDist = nil, cfg.FOV
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if IsValidTarget(plr, cfg) then
+            local part = GetTargetPart(plr.Character, cfg.TargetPart)
+            if part then
+                local sp, vis = Camera:WorldToViewportPoint(part.Position)
+                if vis then
+                    local d = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        best = { plr = plr, part = part }
+                    end
+                end
+            end
+        end
+    end
+
+    return best
+end
+
+local function AimAt(target, smooth)
+    if not target or not target.part then return end
+    local camPos = Camera.CFrame.Position
+    local dir = (target.part.Position - camPos).Unit
+    local goal = CFrame.new(camPos, camPos + dir)
+    Camera.CFrame = Camera.CFrame:Lerp(goal, math.clamp(smooth, 0.01, 1))
+end
+
+local function UpdateFOVCircle()
+    if not FeatureSettings.Aimbot.Enabled or not HasDrawing then
+        if FOVCircle then FOVCircle.Visible = false end
+        return
+    end
+    if not FOVCircle then
+        FOVCircle = Drawing.new("Circle")
+        FOVCircle.Thickness = 1.5
+        FOVCircle.Color = Theme.Red
+        FOVCircle.Transparency = 0.6
+        FOVCircle.NumSides = 64
+        FOVCircle.Filled = false
+    end
+    local vp = Camera.ViewportSize
+    FOVCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
+    FOVCircle.Radius = FeatureSettings.Aimbot.FOV
+    FOVCircle.Visible = true
+end
+
+RunService.RenderStepped:Connect(function()
+    Safe(UpdateESP)
+    Safe(UpdateFOVCircle)
+
+    if FeatureSettings.Aimbot.Enabled and Aiming then
+        local target = GetClosestTarget(FeatureSettings.Aimbot)
+        if target then AimAt(target, FeatureSettings.Aimbot.Smoothness) end
+    end
+
+    if FeatureSettings.AimLock.Enabled and AimLocking then
+        local target = GetClosestTarget({
+            FOV = 9999,
+            TeamCheck = FeatureSettings.AimLock.TeamCheck,
+            MaxDistance = FeatureSettings.AimLock.MaxDistance,
+            TargetPart = FeatureSettings.AimLock.TargetPart
+        })
+        if target and FeatureSettings.AimLock.UseCamera then
+            AimAt(target, 0.25)
+        end
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == FeatureSettings.Aimbot.Keybind then Aiming = true end
+    if input.KeyCode == FeatureSettings.AimLock.Keybind then AimLocking = true end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.KeyCode == FeatureSettings.Aimbot.Keybind then Aiming = false end
+    if input.KeyCode == FeatureSettings.AimLock.Keybind then AimLocking = false end
+end)
+
+RunService.Heartbeat:Connect(function()
+    local char = Player.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    if FeatureSettings.PlayerMods.SpeedEnabled then
+        hum.WalkSpeed = FeatureSettings.PlayerMods.SpeedValue
+    end
+    if FeatureSettings.PlayerMods.JumpEnabled then
+        hum.UseJumpPower = true
+        hum.JumpPower = FeatureSettings.PlayerMods.JumpValue
+    end
+end)
+
+--========================================================
+-- 25. X-RAY
+--========================================================
+
+local function GetDistance(instance)
+    local root = instance:FindFirstChild("HumanoidRootPart") or instance:FindFirstChild("Head")
+    if not root then return math.huge end
+    return (root.Position - Camera.CFrame.Position).Magnitude
+end
+
+local function CreateHighlight(instance)
+    if HighlightObjects[instance] then return HighlightObjects[instance] end
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "OVERKILL_XRAY"
+    highlight.Adornee = instance
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.FillColor = FeatureSettings.XRay.Color
+    highlight.FillTransparency = FeatureSettings.XRay.FillTransparency
+    highlight.OutlineColor = FeatureSettings.XRay.Color
+    highlight.Parent = instance
+    HighlightObjects[instance] = highlight
+    return highlight
+end
+
+local function RemoveHighlight(instance)
+    local highlight = HighlightObjects[instance]
+    if highlight then
+        pcall(function() highlight:Destroy() end)
+        HighlightObjects[instance] = nil
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    Safe(function()
+        if not FeatureSettings.XRay.Enabled then
+            for instance, _ in pairs(HighlightObjects) do
+                RemoveHighlight(instance)
+            end
+            return
+        end
+
+        local active = {}
+
+        if FeatureSettings.XRay.Players then
+            for _, plr in ipairs(Players:GetPlayers()) do
+                if plr ~= Player and not SameTeam(plr, FeatureSettings.XRay.TeamCheck) then
+                    local char = plr.Character
+                    if char and IsAlive(char) then
+                        local dist = GetDistance(char)
+                        if dist <= FeatureSettings.XRay.MaxDistance then
+                            active[char] = true
+                            if FeatureSettings.XRay.Highlight then
+                                CreateHighlight(char)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        if FeatureSettings.XRay.NPCs then
+            for _, model in ipairs(workspace:GetChildren()) do
+                if model:IsA("Model") then
+                    local hum = model:FindFirstChildOfClass("Humanoid")
+                    if hum and model ~= Player.Character then
+                        local dist = GetDistance(model)
+                        if dist <= FeatureSettings.XRay.MaxDistance then
+                            active[model] = true
+                            if FeatureSettings.XRay.Highlight then
+                                CreateHighlight(model)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        for instance, _ in pairs(HighlightObjects) do
+            if not active[instance] then
+                RemoveHighlight(instance)
+            end
+        end
+    end)
+end)
+
+--========================================================
+-- 26. FULL BRIGHT
+--========================================================
+
+local OriginalLighting = {}
+local function SaveLighting()
+    OriginalLighting.Brightness = Lighting.Brightness
+    OriginalLighting.Ambient = Lighting.Ambient
+    OriginalLighting.OutdoorAmbient = Lighting.OutdoorAmbient
+    OriginalLighting.FogEnd = Lighting.FogEnd
+    OriginalLighting.FogStart = Lighting.FogStart
+    OriginalLighting.ClockTime = Lighting.ClockTime
+end
+
+local function ApplyFullBright()
+    pcall(function()
+        Lighting.Brightness = 2
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+        Lighting.FogEnd = 100000
+        Lighting.FogStart = 0
+        Lighting.ClockTime = 12
+    end)
+end
+
+local function RestoreLighting()
+    pcall(function()
+        Lighting.Brightness = OriginalLighting.Brightness
+        Lighting.Ambient = OriginalLighting.Ambient
+        Lighting.OutdoorAmbient = OriginalLighting.OutdoorAmbient
+        Lighting.FogEnd = OriginalLighting.FogEnd
+        Lighting.FogStart = OriginalLighting.FogStart
+        Lighting.ClockTime = OriginalLighting.ClockTime
+    end)
+end
+
+SaveLighting()
+
+RunService.Heartbeat:Connect(function()
+    if FeatureSettings.FullBright.Enabled then ApplyFullBright() end
+end)
+
+--========================================================
+-- 27. NO CLIP
+--========================================================
+
+RunService.Stepped:Connect(function()
+    if FeatureSettings.NoClip.Enabled then
+        local char = Player.Character
+        if char then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then part.CanCollide = false end
+            end
+        end
+    end
+end)
+
+--========================================================
+-- 28. FLY
+--========================================================
+
+local FlyBodyVelocity, FlyBodyGyro, FlyConnection
+
+local function StartFly()
+    local char = Player.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    FlyBodyVelocity = Instance.new("BodyVelocity")
+    FlyBodyVelocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    FlyBodyVelocity.Velocity = Vector3.zero
+    FlyBodyVelocity.Parent = root
+
+    FlyBodyGyro = Instance.new("BodyGyro")
+    FlyBodyGyro.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+    FlyBodyGyro.P = 10000
+    FlyBodyGyro.D = 500
+    FlyBodyGyro.Parent = root
+
+    FlyConnection = RunService.RenderStepped:Connect(function()
+        if not FeatureSettings.Fly.Enabled then
+            if FlyBodyVelocity then FlyBodyVelocity:Destroy() end
+            if FlyBodyGyro then FlyBodyGyro:Destroy() end
+            if FlyConnection then FlyConnection:Disconnect() end
+            FlyBodyVelocity, FlyBodyGyro, FlyConnection = nil, nil, nil
+            return
+        end
+
+        local moveDir = Vector3.zero
+        local camCFrame = Camera.CFrame
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += camCFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= camCFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= camCFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += camCFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir += Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then moveDir -= Vector3.new(0, 1, 0) end
+
+        if FlyBodyVelocity then FlyBodyVelocity.Velocity = moveDir * FeatureSettings.Fly.Speed end
+        if FlyBodyGyro then FlyBodyGyro.CFrame = camCFrame end
+    end)
+end
+
+--========================================================
+-- 29. ZOOM UNLOCK
+--========================================================
+
+local OriginalMaxZoom, OriginalMinZoom
+local function ApplyZoomUnlock()
+    if not OriginalMaxZoom then
+        OriginalMaxZoom = Player.CameraMaxZoomDistance
+        OriginalMinZoom = Player.CameraMinZoomDistance
+    end
+    pcall(function()
+        Player.CameraMaxZoomDistance = FeatureSettings.ZoomUnlock.MaxZoom
+        Player.CameraMinZoomDistance = FeatureSettings.ZoomUnlock.MinZoom
+    end)
+end
+
+RunService.Heartbeat:Connect(function()
+    if FeatureSettings.ZoomUnlock.Enabled then
+        ApplyZoomUnlock()
+    end
+end)
+
+--========================================================
+-- 30. FREE CAMERA UNLOCK
+--========================================================
+
+local OriginalCameraType, OriginalCameraSubject
+
+local function UnlockCamera()
+    OriginalCameraType = Camera.CameraType
+    OriginalCameraSubject = Camera.CameraSubject
+    pcall(function()
+        Camera.CameraType = Enum.CameraType.Custom
+    end)
+    local char = Player.Character
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            pcall(function()
+                Camera.CameraSubject = hum
+            end)
+        end
+    end
+end
+
+RunService.Heartbeat:Connect(function()
+    if FeatureSettings.FreeCamera.Enabled then
+        if Camera.CameraType ~= Enum.CameraType.Custom then
+            pcall(function()
+                Camera.CameraType = Enum.CameraType.Custom
+            end)
+        end
+    end
+end)
+
+--========================================================
+-- 31. KEYBIND
+--========================================================
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    if input.KeyCode == FeatureSettings.NoClip.Keybind then
+        FeatureSettings.NoClip.Enabled = not FeatureSettings.NoClip.Enabled
+    end
+
+    if input.KeyCode == FeatureSettings.Fly.Keybind then
+        FeatureSettings.Fly.Enabled = not FeatureSettings.Fly.Enabled
+        if FeatureSettings.Fly.Enabled then StartFly() end
+    end
+
+    if input.KeyCode == FeatureSettings.ZoomUnlock.Keybind then
+        FeatureSettings.ZoomUnlock.Enabled = not FeatureSettings.ZoomUnlock.Enabled
+    end
+
+    if input.KeyCode == FeatureSettings.FreeCamera.Keybind then
+        FeatureSettings.FreeCamera.Enabled = not FeatureSettings.FreeCamera.Enabled
+        if FeatureSettings.FreeCamera.Enabled then UnlockCamera() end
+    end
+end)
+
+--========================================================
+-- 32. MOBILE AIM BUTTONS
+--========================================================
+
+Safe(function()
+    local aimBtn = New("TextButton", {
+        Name = "AimBtn",
+        Size = UDim2.fromOffset(60, 60),
+        Position = UDim2.new(1, -80, 0.5, -80),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0,
+        Text = "AIM",
+        TextColor3 = Theme.Red,
+        TextSize = 12,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        ZIndex = 60,
+    }, GUI)
+    Round(aimBtn, 30)
+    Stroke(aimBtn, Theme.Red, 1.5)
+
+    local lockBtn = New("TextButton", {
+        Name = "LockBtn",
+        Size = UDim2.fromOffset(60, 60),
+        Position = UDim2.new(1, -80, 0.5, 0),
+        BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0,
+        Text = "LOCK",
+        TextColor3 = Theme.Red,
+        TextSize = 10,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false,
+        ZIndex = 60,
+    }, GUI)
+    Round(lockBtn, 30)
+    Stroke(lockBtn, Theme.Red, 1.5)
+
+    aimBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            Aiming = true
+            aimBtn.BackgroundColor3 = Theme.DarkRed
+        end
+    end)
+    aimBtn.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            Aiming = false
+            aimBtn.BackgroundColor3 = Theme.Background
+        end
+    end)
+
+    lockBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            AimLocking = true
+            lockBtn.BackgroundColor3 = Theme.DarkRed
+        end
+    end)
+    lockBtn.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            AimLocking = false
+            lockBtn.BackgroundColor3 = Theme.Background
+        end
+    end)
+
+    RunService.Heartbeat:Connect(function()
+        aimBtn.Visible = FeatureSettings.Aimbot.Enabled
+        lockBtn.Visible = FeatureSettings.AimLock.Enabled
+    end)
+end)
+
+--========================================================
+-- 33. FLOATING BUTTON ACTIONS
+--========================================================
+
+_G.OVERKILL_OPEN = OpenWindow
+_G.OVERKILL_CLOSE = CloseWindow
+
+--========================================================
+-- 34. START
+--========================================================
+
+PlayIntro()
+
+print("====================================")
+print("[OVERKILL HUB] Loaded successfully")
+print("[OVERKILL HUB] Version: " .. Config.Version)
+print("====================================")
